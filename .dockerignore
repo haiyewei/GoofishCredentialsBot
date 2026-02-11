@@ -1,0 +1,17 @@
+node_modules
+frontend/node_modules
+
+dist
+public
+frontend/dist
+
+data
+logs
+
+.git
+.github
+
+docs
+
+*.log
+

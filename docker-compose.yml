@@ -1,0 +1,22 @@
+services:
+  goofishcbot:
+    image: goofishcbot:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: goofishcbot
+    restart: unless-stopped
+
+
+    network_mode: "bridge"
+
+    ports:
+      - "8793:3000"
+
+    environment:
+      - NODE_ENV=production
+      - TZ=Asia/Shanghai
+
+    volumes:
+      - /home/docker/GoofishCredentialsBot/data:/data
+      - /home/docker/GoofishCredentialsBot/logs:/logs
