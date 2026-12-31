@@ -26,17 +26,22 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           ref: refs/tags/${{ inputs.release_tag }}
 
       - name: Prepare image name
         id: prep
         shell: bash
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
           image_name="gcbot"
-          version="${{ inputs.release_tag }}"
-          version="${version#v}"
+          version="${RELEASE_TAG#v}"
+          if ! printf '%s\n' "${version}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([-.+][0-9A-Za-z.-]+)?$'; then
+            echo "invalid release_tag: ${RELEASE_TAG}" >&2
+            exit 1
+          fi
           minor="$(printf '%s\n' "${version}" | awk -F. '{print $1 "." $2}')"
           echo "dockerhub_image=docker.io/${{ secrets.DOCKERHUB_USERNAME }}/${image_name}" >> "$GITHUB_OUTPUT"
           echo "ghcr_image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/${image_name}" >> "$GITHUB_OUTPUT"
