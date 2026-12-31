@@ -93,7 +93,7 @@ Podman（无 daemon，直接给 pull 命令设置代理即可）：
 
 ```bash
 HTTP_PROXY=http://127.0.0.1:7890 HTTPS_PROXY=http://127.0.0.1:7890 \
-  podman pull docker.io/haiyewei/gcbot:latest
+  podman pull haiyewei/gcbot:latest
 podman compose up -d
 ```
 
@@ -121,10 +121,10 @@ GCBOT_IMAGE=registry.example.com/haiyewei/gcbot:v0.1.0 podman compose up -d
 Docker 单容器（使用远程镜像）：
 
 ```bash
-docker pull docker.io/haiyewei/gcbot:latest
+docker pull haiyewei/gcbot:latest
 docker run -d -p 18427:18427 \
   -v gcbot-data:/app/data -v gcbot-logs:/app/logs \
-  docker.io/haiyewei/gcbot:latest
+  haiyewei/gcbot:latest
 ```
 
 如需自行管理主密钥，可通过 `APP_SECRET_KEY` 环境变量提供（`openssl rand -base64 32`）；设置 `REQUIRE_APP_SECRET_KEY=true` 可强制要求显式配置。
