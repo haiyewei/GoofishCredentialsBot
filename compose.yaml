@@ -1,15 +1,16 @@
 # First run:
-#   1. docker compose pull
-#   2. docker compose up -d
+#   1. pull the image (use a proxy/mirror if Docker Hub/GHCR is unreachable)
+#   2. docker compose up -d  (or: podman compose up -d)
 #   3. open http://localhost:18427 and finish the initial setup
 # Uses the remote image by default; override with GCBOT_IMAGE if needed.
+# pull_policy is "missing" so restarts work offline after the image has been pulled once.
 # The encryption key is generated randomly on first start and stored in the data volume.
 # Optional: set APP_SECRET_KEY to supply your own key, or REQUIRE_APP_SECRET_KEY=true to enforce it.
 # Optional: set PORT to change the host/container port (default 18427).
 services:
   gcbot:
     image: ${GCBOT_IMAGE:-docker.io/haiyewei/gcbot:latest}
-    pull_policy: always
+    pull_policy: missing
     restart: unless-stopped
     environment:
       HOST: 0.0.0.0

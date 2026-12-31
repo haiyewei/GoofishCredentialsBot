@@ -65,11 +65,17 @@ cd frontend && pnpm install --frozen-lockfile && pnpm dev
 ./target/release/gcbot
 ```
 
-Docker Compose（使用远程镜像，不在本地构建）：
+Docker / Podman Compose（使用远程镜像，不在本地构建）：
 
 ```bash
+# Docker
 docker compose pull
 docker compose up -d
+
+# Podman
+podman compose pull
+podman compose up -d
+
 # 访问 http://localhost:18427 完成首次初始化
 # 数据与日志保存在命名卷 gcbot-data、gcbot-logs
 # 加密主密钥首次启动时自动随机生成，保存在 gcbot-data 卷的 master.key 中
@@ -77,12 +83,48 @@ docker compose up -d
 # 如需修改端口，可设置 PORT，例如 PORT=8080 docker compose up -d
 ```
 
+`pull_policy` 默认为 `missing`：镜像拉取成功过一次后，即使离线也可以直接 `up -d` 启动；更新镜像时手动重新 `pull`。
+
+### 内地网络 / 代理拉取
+
+Compose 本身不能为拉取镜像单独配置代理，需要让 Docker daemon 或 Podman 走代理，或改用可访问的镜像仓库。
+
+Podman（无 daemon，直接给 pull 命令设置代理即可）：
+
+```bash
+HTTP_PROXY=http://127.0.0.1:7890 HTTPS_PROXY=http://127.0.0.1:7890 \
+  podman pull docker.io/haiyewei/gcbot:latest
+podman compose up -d
+```
+
+Docker 需要给 daemon 配置代理（`/etc/systemd/system/docker.service.d/http-proxy.conf`）：
+
+```ini
+[Service]
+Environment="HTTP_PROXY=http://127.0.0.1:7890"
+Environment="HTTPS_PROXY=http://127.0.0.1:7890"
+Environment="NO_PROXY=localhost,127.0.0.1"
+```
+
+```bash
+sudo systemctl daemon-reload && sudo systemctl restart docker
+docker compose pull && docker compose up -d
+```
+
+也可以使用镜像源 / 私有仓库，通过 `GCBOT_IMAGE` 指定（注意 `image` 必须是镜像引用，不要带 `https://`）：
+
+```bash
+GCBOT_IMAGE=ghcr.io/haiyewei/gcbot:latest podman compose pull
+GCBOT_IMAGE=registry.example.com/haiyewei/gcbot:v0.1.0 podman compose up -d
+```
+
 Docker 单容器（使用远程镜像）：
 
 ```bash
+docker pull docker.io/haiyewei/gcbot:latest
 docker run -d -p 18427:18427 \
   -v gcbot-data:/app/data -v gcbot-logs:/app/logs \
-  --pull always docker.io/haiyewei/gcbot:latest
+  docker.io/haiyewei/gcbot:latest
 ```
 
 如需自行管理主密钥，可通过 `APP_SECRET_KEY` 环境变量提供（`openssl rand -base64 32`）；设置 `REQUIRE_APP_SECRET_KEY=true` 可强制要求显式配置。
