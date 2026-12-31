@@ -50,7 +50,7 @@ jobs:
             target: x86_64-apple-darwin
             artifact: gcbot-x86_64-apple-darwin.tar.gz
           - name: macos-aarch64
-            os: macos-14
+            os: macos-15
             target: aarch64-apple-darwin
             artifact: gcbot-aarch64-apple-darwin.tar.gz
           - name: windows-x86_64-msvc
