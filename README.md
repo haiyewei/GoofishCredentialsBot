@@ -79,7 +79,7 @@ podman compose up -d
 # 访问 http://localhost:18427 完成首次初始化
 # 数据与日志保存在命名卷 gcbot-data、gcbot-logs
 # 加密主密钥首次启动时自动随机生成，保存在 gcbot-data 卷的 master.key 中
-# 如需指定其他镜像，可设置 GCBOT_IMAGE，例如 ghcr.io/haiyewei/gcbot:latest
+# 如需指定其他镜像，可设置 GCBOT_IMAGE，例如 haiyewei/gcbot:latest
 # 如需修改端口，可设置 PORT，例如 PORT=8080 docker compose up -d
 ```
 
@@ -93,7 +93,7 @@ Podman（无 daemon，直接给 pull 命令设置代理即可）：
 
 ```bash
 HTTP_PROXY=http://127.0.0.1:7890 HTTPS_PROXY=http://127.0.0.1:7890 \
-  podman pull haiyewei/gcbot:latest
+  podman pull ghcr.io/haiyewei/gcbot:latest
 podman compose up -d
 ```
 
@@ -114,17 +114,17 @@ docker compose pull && docker compose up -d
 也可以使用镜像源 / 私有仓库，通过 `GCBOT_IMAGE` 指定（注意 `image` 必须是镜像引用，不要带 `https://`）：
 
 ```bash
-GCBOT_IMAGE=ghcr.io/haiyewei/gcbot:latest podman compose pull
+GCBOT_IMAGE=haiyewei/gcbot:latest podman compose pull
 GCBOT_IMAGE=registry.example.com/haiyewei/gcbot:v0.1.0 podman compose up -d
 ```
 
 Docker 单容器（使用远程镜像）：
 
 ```bash
-docker pull haiyewei/gcbot:latest
+docker pull ghcr.io/haiyewei/gcbot:latest
 docker run -d -p 18427:18427 \
   -v gcbot-data:/app/data -v gcbot-logs:/app/logs \
-  haiyewei/gcbot:latest
+  ghcr.io/haiyewei/gcbot:latest
 ```
 
 如需自行管理主密钥，可通过 `APP_SECRET_KEY` 环境变量提供（`openssl rand -base64 32`）；设置 `REQUIRE_APP_SECRET_KEY=true` 可强制要求显式配置。

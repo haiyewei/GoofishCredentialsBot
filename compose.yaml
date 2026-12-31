@@ -9,7 +9,7 @@
 # Optional: set PORT to change the host/container port (default 18427).
 services:
   gcbot:
-    image: ${GCBOT_IMAGE:-haiyewei/gcbot:latest}
+    image: ${GCBOT_IMAGE:-ghcr.io/haiyewei/gcbot:latest}
     pull_policy: missing
     restart: unless-stopped
     environment:
