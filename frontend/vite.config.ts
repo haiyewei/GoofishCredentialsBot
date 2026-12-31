@@ -6,8 +6,8 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      '/api': { target: 'http://localhost:3000', changeOrigin: false },
-      '/ws': { target: 'ws://localhost:3000', ws: true, changeOrigin: false },
+      '/api': { target: 'http://localhost:18427', changeOrigin: false },
+      '/ws': { target: 'ws://localhost:18427', ws: true, changeOrigin: false },
     },
   },
   build: {

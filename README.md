@@ -49,10 +49,10 @@ cp .env.example .env
 # 2. 开发模式（需要两个终端）
 # 终端 A：启动后端（自动读取 .env）
 cargo run -p gcbot-app
-# 终端 B：启动 Vite 开发服务器（代理 /api 与 /ws 到 3000）
+# 终端 B：启动 Vite 开发服务器（代理 /api 与 /ws 到 18427）
 cd frontend && pnpm install --frozen-lockfile && pnpm dev
 
-# 3. 浏览器打开 http://localhost:5173（开发）或 http://localhost:3000（后端托管构建产物）
+# 3. 浏览器打开 http://localhost:5173（开发）或 http://localhost:18427（后端托管构建产物）
 # 首次访问进入“初始化系统”，创建管理员账号
 ```
 
@@ -65,20 +65,24 @@ cd frontend && pnpm install --frozen-lockfile && pnpm dev
 ./target/release/gcbot
 ```
 
-Docker Compose：
+Docker Compose（使用远程镜像，不在本地构建）：
 
 ```bash
-docker compose up -d --build
-# 访问 http://localhost:3000 完成首次初始化
+docker compose pull
+docker compose up -d
+# 访问 http://localhost:18427 完成首次初始化
 # 数据与日志保存在命名卷 gcbot-data、gcbot-logs
 # 加密主密钥首次启动时自动随机生成，保存在 gcbot-data 卷的 master.key 中
+# 如需指定其他镜像，可设置 GCBOT_IMAGE，例如 ghcr.io/haiyewei/gcbot:latest
+# 如需修改端口，可设置 PORT，例如 PORT=8080 docker compose up -d
 ```
 
-Docker 单容器：
+Docker 单容器（使用远程镜像）：
 
 ```bash
-docker build -t gcbot .
-docker run -d -p 3000:3000 -v gcbot-data:/app/data -v gcbot-logs:/app/logs gcbot
+docker run -d -p 18427:18427 \
+  -v gcbot-data:/app/data -v gcbot-logs:/app/logs \
+  --pull always docker.io/haiyewei/gcbot:latest
 ```
 
 如需自行管理主密钥，可通过 `APP_SECRET_KEY` 环境变量提供（`openssl rand -base64 32`）；设置 `REQUIRE_APP_SECRET_KEY=true` 可强制要求显式配置。
@@ -90,7 +94,7 @@ docker run -d -p 3000:3000 -v gcbot-data:/app/data -v gcbot-logs:/app/logs gcbot
 | 变量 | 默认值 | 说明 |
 |---|---|---|
 | `HOST` | `0.0.0.0` | 监听地址 |
-| `PORT` | `3000` | 监听端口 |
+| `PORT` | `18427` | 监听端口 |
 | `DATA_DIR` | `data` | 数据目录（默认存放主密钥） |
 | `DB_PATH` | `data/app.db` | SQLite 路径 |
 | `LOG_DIR` | `logs` | 日志目录 |

@@ -10,7 +10,7 @@ pub fn load_config() -> AppResult<AppConfig> {
     let port = std::env::var("PORT")
         .ok()
         .and_then(|v| v.parse::<u16>().ok())
-        .unwrap_or(3000);
+        .unwrap_or(18427);
     let data_dir = std::env::var("DATA_DIR").unwrap_or_else(|_| "data".into());
     let db_path = std::env::var("DB_PATH").unwrap_or_else(|_| format!("{data_dir}/app.db"));
     let log_dir = std::env::var("LOG_DIR").unwrap_or_else(|_| "logs".into());

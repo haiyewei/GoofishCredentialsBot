@@ -23,8 +23,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 WORKDIR /app
 RUN mkdir -p /app/data /app/logs && chown -R 10001:10001 /app
 COPY --from=backend /app/target/release/gcbot /usr/local/bin/gcbot
-ENV HOST=0.0.0.0 PORT=3000 DATA_DIR=/app/data DB_PATH=/app/data/app.db LOG_DIR=/app/logs NODE_ENV=production
+ENV HOST=0.0.0.0 PORT=18427 DATA_DIR=/app/data DB_PATH=/app/data/app.db LOG_DIR=/app/logs NODE_ENV=production
 VOLUME ["/app/data", "/app/logs"]
-EXPOSE 3000
+EXPOSE 18427
 USER 10001:10001
 CMD ["gcbot"]
