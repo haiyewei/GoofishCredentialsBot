@@ -115,7 +115,7 @@ docker compose pull && docker compose up -d
 
 ```bash
 GCBOT_IMAGE=haiyewei/gcbot:latest podman compose pull
-GCBOT_IMAGE=registry.example.com/haiyewei/gcbot:v0.1.0 podman compose up -d
+GCBOT_IMAGE=registry.example.com/haiyewei/gcbot:v0.1.1 podman compose up -d
 ```
 
 Docker 单容器（使用远程镜像）：
