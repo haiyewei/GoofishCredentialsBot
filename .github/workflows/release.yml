@@ -92,6 +92,9 @@ jobs:
 
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@v2
+        with:
+          # cross 的 target 缓存恢复后会丢失 proc-macro 构件，交叉编译仅缓存 registry
+          cache-targets: ${{ matrix.cross != true }}
 
       - name: Build
         shell: bash
