@@ -87,7 +87,7 @@ docker run -d -p 18427:18427 \
 
 如需自行管理主密钥，可通过 `APP_SECRET_KEY` 环境变量提供（`openssl rand -base64 32`）；设置 `REQUIRE_APP_SECRET_KEY=true` 可强制要求显式配置。
 
-发布流程：推送 `v*` 标签触发 `.github/workflows/release.yml` 构建多平台二进制并发布 GitHub Release，随后自动触发 `.github/workflows/docker.yml` 构建并推送 `linux/amd64`、`linux/arm64` 镜像到 Docker Hub 与 GHCR（镜像名 `gcbot`）。也可在 Actions 中手动执行 Docker Publish 并指定 `release_tag`。
+发布流程：推送 `v*` 标签触发 `.github/workflows/release.yml` 构建多平台二进制并发布 GitHub Release，随后自动触发 `.github/workflows/docker.yml` 直接下载 Release 中已构建好的 Linux musl 二进制制作镜像，并推送 `linux/amd64`、`linux/arm64` 镜像到 Docker Hub 与 GHCR（镜像名 `gcbot`）。也可在 Actions 中手动执行 Docker Publish 并指定 `release_tag`。
 
 ## 环境变量
 

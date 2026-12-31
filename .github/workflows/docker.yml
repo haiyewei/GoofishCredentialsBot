@@ -27,8 +27,6 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
-        with:
-          ref: refs/tags/${{ inputs.release_tag }}
 
       - name: Prepare image name
         id: prep
@@ -90,6 +88,10 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            GCBOT_REPO_OWNER=${{ github.repository_owner }}
+            GCBOT_REPO_NAME=${{ github.event.repository.name }}
+            GCBOT_VERSION=${{ inputs.release_tag }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
