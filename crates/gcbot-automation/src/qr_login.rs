@@ -4,6 +4,7 @@ use gcbot_core::models::AccountView;
 use gcbot_goofish::qr_login::{QrLoginSession, QrPollResult};
 use serde_json::{json, Value};
 
+use crate::accounts::needs_profile_refresh;
 use crate::services::AppServices;
 
 pub const QR_TTL_MS: i64 = 180_000;
@@ -107,6 +108,21 @@ impl AppServices {
                     avatar_url.as_deref(),
                     pending.name.as_deref(),
                 )?;
+                // 扫码确认时资料接口可能因缺少 _m_h5_tk 暂时失败，落库后立即用持久化 Cookie 重试一次。
+                let account = if needs_profile_refresh(&account.account) {
+                    match self.refresh_account_profile(&account.account.id).await {
+                        Ok(updated) => updated,
+                        Err(e) => {
+                            tracing::warn!(
+                                "扫码登录后自动获取账号 {} 头像/昵称失败: {e}",
+                                account.account.id
+                            );
+                            account
+                        }
+                    }
+                } else {
+                    account
+                };
                 self.emit(
                     "account.status",
                     json!({ "accountId": account.account.id, "connected": false }),

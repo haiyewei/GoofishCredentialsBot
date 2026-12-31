@@ -2,11 +2,27 @@ use std::sync::Arc;
 
 use gcbot_core::error::AppResult;
 use gcbot_core::ids::{new_id, now_ms};
-use gcbot_core::models::{AccountStatus, AccountView, GoodsItem};
+use gcbot_core::models::{Account, AccountStatus, AccountView, GoodsItem};
 use gcbot_goofish::{mtops, GoofishBackend};
 use serde_json::{json, Value};
 
 use crate::services::AppServices;
+
+pub(crate) fn needs_profile_refresh(account: &Account) -> bool {
+    let nickname_missing = account
+        .nickname
+        .as_deref()
+        .map(str::trim)
+        .unwrap_or("")
+        .is_empty();
+    let avatar_missing = account
+        .avatar_url
+        .as_deref()
+        .map(str::trim)
+        .unwrap_or("")
+        .is_empty();
+    nickname_missing || avatar_missing || account.name.starts_with("闲鱼账号-")
+}
 
 impl AppServices {
     pub fn list_accounts(&self) -> AppResult<Vec<AccountView>> {
@@ -141,6 +157,11 @@ impl AppServices {
             return Err(gcbot_core::AppError::BadRequest("账号未配置 Cookie".into()));
         }
         let res = self.manager.start_client(id).await;
+        if res.is_ok() && needs_profile_refresh(&account) {
+            if let Err(e) = self.refresh_account_profile(id).await {
+                tracing::warn!("账号 {id} 连接后自动获取头像/昵称失败: {e}");
+            }
+        }
         self.emit(
             "account.status",
             json!({ "accountId": id, "connected": res.is_ok() }),

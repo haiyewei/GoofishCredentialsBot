@@ -8,30 +8,6 @@ use crate::constants::{
 };
 use crate::cookies::{get_h5_token, merge_set_cookie_headers};
 
-fn apply_response_cookies(
-    backend: &dyn GoofishBackend,
-    account_id: &str,
-    headers: &reqwest::header::HeaderMap,
-) -> bool {
-    let set_cookies: Vec<String> = headers
-        .get_all(reqwest::header::SET_COOKIE)
-        .iter()
-        .filter_map(|v| v.to_str().ok())
-        .map(|s| s.to_string())
-        .collect();
-    if set_cookies.is_empty() {
-        return false;
-    }
-    if let Some(existing) = backend.get_cookies(account_id) {
-        let (merged, changed) = merge_set_cookie_headers(&existing, &set_cookies);
-        if changed {
-            backend.save_cookies(account_id, &merged);
-            return true;
-        }
-    }
-    false
-}
-
 fn ret_success(value: &Value) -> bool {
     value
         .get("ret")
@@ -56,19 +32,14 @@ fn ret_message(value: &Value) -> String {
         .unwrap_or_else(|| "未知错误".into())
 }
 
-/// 通用 MTOP 调用：返回 (响应 JSON, Cookie 是否更新)
-pub async fn mtop_call(
+async fn mtop_request(
     http: &Client,
-    backend: &dyn GoofishBackend,
-    account_id: &str,
+    cookies: &str,
     api: &str,
     data_json: &str,
-) -> Result<(Value, bool), String> {
-    let cookies = backend
-        .get_cookies(account_id)
-        .ok_or_else(|| "无法获取 cookies".to_string())?;
+) -> Result<(Value, String, bool), String> {
     let timestamp = chrono::Utc::now().timestamp_millis().to_string();
-    let h5_token = get_h5_token(&cookies);
+    let h5_token = get_h5_token(cookies);
     let sign = crate::crypto::generate_sign(&timestamp, &h5_token, data_json);
 
     let params = [
@@ -99,12 +70,72 @@ pub async fn mtop_call(
         .await
         .map_err(|e| format!("request failed: {e}"))?;
 
-    let updated = apply_response_cookies(backend, account_id, res.headers());
+    let set_cookies: Vec<String> = res
+        .headers()
+        .get_all(reqwest::header::SET_COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .map(|s| s.to_string())
+        .collect();
+    let (merged, changed) = if set_cookies.is_empty() {
+        (cookies.to_string(), false)
+    } else {
+        merge_set_cookie_headers(cookies, &set_cookies)
+    };
+
     let json: Value = res
         .json()
         .await
         .map_err(|e| format!("parse response failed: {e}"))?;
-    Ok((json, updated))
+    Ok((json, merged, changed))
+}
+
+fn is_token_error(message: &str) -> bool {
+    message.contains("TOKEN_EMPTY")
+        || message.contains("TOKEN_EXPIRED")
+        || message.contains("TOKEN_EXOIRED")
+        || message.contains("ILLEGAL_ACCESS")
+        || message.contains("SESSION_EXPIRED")
+}
+
+/// 通用 MTOP 调用：返回 (响应 JSON, Cookie 是否更新)
+///
+/// 首次请求时如果本地还没有 `_m_h5_tk`，MTOP 会返回 token 错误并在 Set-Cookie
+/// 中下发新的 `_m_h5_tk`；这里自动合并 Cookie 并重试，避免账号刚创建时
+/// 获取资料/商品/订单失败。
+pub async fn mtop_call(
+    http: &Client,
+    backend: &dyn GoofishBackend,
+    account_id: &str,
+    api: &str,
+    data_json: &str,
+) -> Result<(Value, bool), String> {
+    let mut cookies = backend
+        .get_cookies(account_id)
+        .ok_or_else(|| "无法获取 cookies".to_string())?;
+    let mut updated_any = false;
+    let mut last_value = Value::Null;
+
+    for attempt in 0..3 {
+        let had_token = !get_h5_token(&cookies).is_empty();
+        let (value, merged, changed) = mtop_request(http, &cookies, api, data_json).await?;
+        if changed {
+            cookies = merged;
+            backend.save_cookies(account_id, &cookies);
+            updated_any = true;
+        }
+        let ok = ret_success(&value);
+        last_value = value;
+        if ok || attempt == 2 {
+            break;
+        }
+        let message = ret_message(&last_value);
+        let token_retry = changed && (!had_token || is_token_error(&message));
+        if !token_retry {
+            break;
+        }
+    }
+    Ok((last_value, updated_any))
 }
 
 pub async fn fetch_order_detail(
