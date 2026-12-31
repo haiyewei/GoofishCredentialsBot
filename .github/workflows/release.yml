@@ -1,0 +1,179 @@
+# Build and release binaries for multiple platforms
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  BUILD_TYPE: release
+  BIN_NAME: gcbot
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    permissions:
+      contents: read
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x86_64-gnu
+            os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            artifact: gcbot-x86_64-unknown-linux-gnu.tar.gz
+          - name: linux-aarch64-gnu
+            os: ubuntu-22.04
+            target: aarch64-unknown-linux-gnu
+            artifact: gcbot-aarch64-unknown-linux-gnu.tar.gz
+            cross: true
+          - name: linux-x86_64-musl
+            os: ubuntu-22.04
+            target: x86_64-unknown-linux-musl
+            artifact: gcbot-x86_64-unknown-linux-musl.tar.gz
+            cross: true
+          - name: linux-aarch64-musl
+            os: ubuntu-22.04
+            target: aarch64-unknown-linux-musl
+            artifact: gcbot-aarch64-unknown-linux-musl.tar.gz
+            cross: true
+          - name: macos-x86_64
+            os: macos-15-intel
+            target: x86_64-apple-darwin
+            artifact: gcbot-x86_64-apple-darwin.tar.gz
+          - name: macos-aarch64
+            os: macos-14
+            target: aarch64-apple-darwin
+            artifact: gcbot-aarch64-apple-darwin.tar.gz
+          - name: windows-x86_64-msvc
+            os: windows-2022
+            target: x86_64-pc-windows-msvc
+            artifact: gcbot-x86_64-pc-windows-msvc.zip
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.31.0
+          run_install: false
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Build frontend (embedded into binary)
+        shell: bash
+        run: |
+          cd frontend
+          pnpm install --frozen-lockfile
+          pnpm build
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Install cross
+        if: matrix.cross
+        uses: taiki-e/install-action@cross
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build
+        shell: bash
+        run: |
+          if [ "${{ matrix.cross }}" = "true" ]; then
+            cross build --release --locked -p gcbot-app --bin "$BIN_NAME" --target ${{ matrix.target }}
+          else
+            cargo build --release --locked -p gcbot-app --bin "$BIN_NAME" --target ${{ matrix.target }}
+          fi
+
+      - name: Package (tar.gz)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          rm -rf package
+          mkdir -p package
+          cp target/${{ matrix.target }}/release/${BIN_NAME} package/${BIN_NAME}
+          cp .env.example package/.env.example
+          cp README.md package/README.md
+          cp LICENSE package/LICENSE
+          cp compose.yaml package/compose.yaml
+          tar -czvf ${{ matrix.artifact }} -C package .
+
+      - name: Package (zip)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Remove-Item package -Recurse -Force -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path package | Out-Null
+          Copy-Item "target/${{ matrix.target }}/release/${{ env.BIN_NAME }}.exe" "package/${{ env.BIN_NAME }}.exe"
+          Copy-Item ".env.example" "package/.env.example"
+          Copy-Item "README.md" "package/README.md"
+          Copy-Item "LICENSE" "package/LICENSE"
+          Copy-Item "compose.yaml" "package/compose.yaml"
+          Compress-Archive -Path package\* -DestinationPath ${{ matrix.artifact }}
+
+      - name: Upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.artifact }}
+
+  release:
+    needs: build
+    permissions:
+      contents: write
+      actions: write
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          notes_file="$(mktemp)"
+          release_json="$(gh api \
+            --method POST \
+            repos/${{ github.repository }}/releases/generate-notes \
+            -f tag_name="${{ github.ref_name }}")"
+          release_title="$(printf '%s' "$release_json" | jq -r '.name // env.GITHUB_REF_NAME')"
+          printf '%s' "$release_json" | jq -r '.body' > "$notes_file"
+          if gh release view "${{ github.ref_name }}" >/dev/null 2>&1; then
+            gh release edit "${{ github.ref_name }}" --title "$release_title" --notes-file "$notes_file"
+            gh release upload "${{ github.ref_name }}" dist/* --clobber
+          else
+            gh release create "${{ github.ref_name }}" dist/* --title "$release_title" --notes-file "$notes_file"
+          fi
+
+      - name: Trigger Docker Publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh api \
+            --method POST \
+            repos/${{ github.repository }}/actions/workflows/docker.yml/dispatches \
+            -f ref="${{ github.ref_name }}" \
+            -f inputs[release_tag]="${{ github.ref_name }}" \
+            -f inputs[publish_latest]=true

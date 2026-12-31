@@ -1,1 +1,0 @@
-export { HttpService } from './http';

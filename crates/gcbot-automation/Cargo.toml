@@ -1,0 +1,20 @@
+[package]
+name = "gcbot-automation"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+gcbot-core = { path = "../gcbot-core" }
+gcbot-storage = { path = "../gcbot-storage" }
+gcbot-goofish = { path = "../gcbot-goofish" }
+gcbot-ai = { path = "../gcbot-ai" }
+gcbot-observability = { path = "../gcbot-observability" }
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+reqwest.workspace = true
+chrono.workspace = true
+regex.workspace = true
+url.workspace = true
+rand.workspace = true

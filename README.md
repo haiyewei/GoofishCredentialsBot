@@ -1,92 +1,156 @@
 # GoofishCBot
 
-[![GitHub Pages](https://img.shields.io/badge/docs-GitHub%20Pages-blue)](https://haiyewei.github.io/GoofishCredentialsBot)
-[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
+闲鱼卡密机器人：多账号托管、自动回复（AI）、自动发货、订单管理、可视化工作流。
+全新重构版：**Rust 多 crate 后端 + React/MUI 前端 + 单二进制内嵌 SPA + 全新 SQLite schema**。
 
-> ## ⚠️ 警告
-> **各个功能正在测试中，请勿上线正式环境！除非你能自己修复问题。**
+> 本项目仅供学习交流使用，禁止用于商业或非法用途。使用本项目所产生的一切后果由使用者自行承担。
 
-> ## 📜 免责声明
-> **本项目仅供学习交流使用，禁止用于任何商业或非法用途。使用本项目所产生的一切后果由使用者自行承担，与项目作者无关。**
+## 技术栈
 
-闲鱼卡密机器人 - 自动回复、自动发货、订单管理、多账号支持
+| 层 | 技术 |
+|---|---|
+| 后端 | Rust 1.85+、axum 0.8、tokio、rusqlite (SQLite bundled)、reqwest、tokio-tungstenite |
+| 前端 | React 19、Vite、TypeScript、MUI 7、React Flow (`@xyflow/react`)、TanStack Query、Biome（lint + format） |
+| 认证与安全 | Argon2id 密码、Session Cookie、CSRF 同源校验、登录限流、AES-256-GCM 加密存储 Cookie / AI Key |
+| 部署 | 前端 `dist` 由 `rust-embed` 编入后端，单二进制运行 |
 
-## ✨ 功能特性
+## 目录结构
 
-- 🤖 **AI 智能回复** - 集成 OpenAI 兼容 API，智能理解买家意图并自动回复
-- 📦 **自动发货** - 虚拟商品自动发货，支持库存管理、API 取货
-- 💬 **会话管理** - 实时同步闲鱼消息，多账号会话管理，消息历史记录
-- 🛒 **订单管理** - 订单状态同步，一键发货，免拼发货支持
-- 👥 **多账号支持** - 多个闲鱼账号同时在线，独立配置，统一管理
-- 🔧 **可视化工作流** - 基于思维导图的发货流程编辑器，灵活配置业务逻辑
-- 📊 **系统监控** - 实时日志查看，账号状态监控
+```
+.
+├── Cargo.toml                # Cargo workspace
+├── crates/                   # 多 crate 后端
+│   ├── gcbot-core/           # 领域模型、错误、事件、加密/密码/会话
+│   ├── gcbot-storage/        # SQLite 连接池、迁移执行器、repositories
+│   ├── gcbot-goofish/        # 闲鱼协议：WS、msgpack、签名、MTOP、多账号管理
+│   ├── gcbot-ai/             # OpenAI 兼容 AI 客户端、tool loop、Tool trait
+│   ├── gcbot-observability/  # tracing 日志、脱敏、日志读取
+│   ├── gcbot-automation/     # 消息流水线、订单同步、自动回复/发货、工作流引擎、AI 工具
+│   ├── gcbot-api/            # axum 路由、DTO、鉴权/CSRF 中间件、/ws、静态资源
+│   └── gcbot-app/            # 可执行入口、配置、bootstrap、优雅退出（产物名 gcbot）
+├── migrations/               # 6 个全新 SQLite 迁移（编译进二进制）
+├── frontend/                 # React + MUI + React Flow SPA
+├── scripts/                  # build / dev / check
+├── docs/                     # 架构与开发文档
+├── legacy/                   # 旧版本（已 gitignore，不参与构建）
+├── data/                     # 运行时数据（gitignore）
+└── logs/                     # 运行时日志（gitignore）
+```
 
-## 🛠️ 技术栈
+## 快速开始
 
-| 层级 | 技术 |
-|------|------|
-| 后端 | Node.js + TypeScript + Hono + SQLite |
-| 前端 | Angular 21 + Tailwind CSS + DaisyUI |
-| 工作流 | simple-mind-map |
-| 部署 | PM2 |
-
-## 🚀 快速开始
-
-### 环境要求
-
-- Node.js >= 18
-- npm >= 9
-
-### 安装
+要求：Rust 1.85+、Node.js 20+、pnpm 12+。
 
 ```bash
-# 克隆项目
-git clone https://github.com/haiyewei/GoofishCredentialsBot.git
-cd GoofishCredentialsBot
+# 1. 配置
+cp .env.example .env
+# 建议设置 APP_SECRET_KEY（openssl rand -base64 32）；留空会用 data/master.key 自动生成
 
-# 安装依赖
-npm install
-cd frontend && npm install && cd ..
+# 2. 开发模式（需要两个终端）
+# 终端 A：启动后端（自动读取 .env）
+cargo run -p gcbot-app
+# 终端 B：启动 Vite 开发服务器（代理 /api 与 /ws 到 3000）
+cd frontend && pnpm install --frozen-lockfile && pnpm dev
+
+# 3. 浏览器打开 http://localhost:5173（开发）或 http://localhost:3000（后端托管构建产物）
+# 首次访问进入“初始化系统”，创建管理员账号
 ```
 
-### 运行
+## 构建与部署（单二进制）
 
 ```bash
-# 开发模式
-npm run dev
-
-# 生产部署
-npm run server
-
-# PM2 部署
-npm run pm2:start
-npm run pm2:stop
-npm run pm2:logs
+./scripts/build.sh
+# 产物：target/release/gcbot
+# 运行（需保证 data/ logs/ 可写，或通过环境变量指定）
+./target/release/gcbot
 ```
 
-访问 `http://localhost:3000` 进入管理界面。
+Docker Compose：
 
-## 📖 文档
-
-详细文档请访问：[https://haiyewei.github.io/GoofishCredentialsBot](https://haiyewei.github.io/GoofishCredentialsBot)
-
-- [快速开始](https://haiyewei.github.io/GoofishCredentialsBot/guide/getting-started)
-- [功能说明](https://haiyewei.github.io/GoofishCredentialsBot/guide/features)
-- [API 文档](https://haiyewei.github.io/GoofishCredentialsBot/api/)
-
-## 📁 项目结构
-
-```
-├── src/                # 后端源码
-│   ├── api/            # HTTP API
-│   ├── services/       # 业务服务
-│   ├── db/             # 数据库
-│   └── websocket/      # WebSocket 客户端
-├── frontend/           # 前端源码 (Angular)
-├── docs/               # VitePress 文档
-└── data/               # SQLite 数据库
+```bash
+docker compose up -d --build
+# 访问 http://localhost:3000 完成首次初始化
+# 数据与日志保存在命名卷 gcbot-data、gcbot-logs
+# 加密主密钥首次启动时自动随机生成，保存在 gcbot-data 卷的 master.key 中
 ```
 
-## 📄 License
+Docker 单容器：
 
-[GPL-3.0](LICENSE) © 2025 haiyewei
+```bash
+docker build -t gcbot .
+docker run -d -p 3000:3000 -v gcbot-data:/app/data -v gcbot-logs:/app/logs gcbot
+```
+
+如需自行管理主密钥，可通过 `APP_SECRET_KEY` 环境变量提供（`openssl rand -base64 32`）；设置 `REQUIRE_APP_SECRET_KEY=true` 可强制要求显式配置。
+
+发布流程：推送 `v*` 标签触发 `.github/workflows/release.yml` 构建多平台二进制并发布 GitHub Release，随后自动触发 `.github/workflows/docker.yml` 构建并推送 `linux/amd64`、`linux/arm64` 镜像到 Docker Hub 与 GHCR（镜像名 `gcbot`）。也可在 Actions 中手动执行 Docker Publish 并指定 `release_tag`。
+
+## 环境变量
+
+| 变量 | 默认值 | 说明 |
+|---|---|---|
+| `HOST` | `0.0.0.0` | 监听地址 |
+| `PORT` | `3000` | 监听端口 |
+| `DATA_DIR` | `data` | 数据目录（默认存放主密钥） |
+| `DB_PATH` | `data/app.db` | SQLite 路径 |
+| `LOG_DIR` | `logs` | 日志目录 |
+| `LOG_LEVEL` | `info` | tracing 过滤级别 |
+| `LOG_RETENTION_DAYS` | `30` | 日志保留天数 |
+| `SESSION_TTL_HOURS` | `168` | 会话有效期（数据库设置可覆盖） |
+| `APP_SECRET_KEY` | 空 | 加密主密钥；空则自动生成 `data/master.key` |
+| `REQUIRE_APP_SECRET_KEY` | `false` | 为 true 时未配置 APP_SECRET_KEY 将拒绝启动；默认留空时自动随机生成 `DATA_DIR/master.key` |
+| `COOKIE_SECURE` | `false` | 为 Session Cookie 添加 `Secure` 标记（HTTPS 反代后开启） |
+| `TRUST_PROXY` | `false` | 仅可信反代后开启，信任 `X-Forwarded-For/Proto` |
+
+## 主要功能与 API
+
+- 认证：`POST /api/v1/auth/setup`、`/auth/login`、`/auth/logout`、`GET /auth/status`、`/auth/me`
+- 系统：`GET /healthz`、`GET /system/dashboard`、`GET/PATCH /system/settings`、`POST /system/ai/test`
+- 账号：`GET/POST /api/v1/accounts`、`PATCH/DELETE /accounts/{id}`、`POST /accounts/{id}/connect|disconnect|restart`、`GET /accounts/{id}/goods`
+- 订单：`GET /orders`、`GET /orders/{id}`、`POST /orders/{id}/refresh|ship`
+- 会话：`GET /conversations`、`GET/POST /conversations/{id}/messages`、`POST /conversations/{id}/read`
+- 自动回复：`GET/POST /autoreply-rules`、`PATCH/DELETE /autoreply-rules/{id}`
+- 自动发货：`GET/POST /autosell-rules`、`GET/PATCH/DELETE /autosell-rules/{id}`、`/autosell-rules/{id}/stock`、`DELETE /stock/{id}`、`GET /delivery-logs`
+- 工作流：`GET/POST /workflows`、`GET/PATCH/DELETE /workflows/{id}`、`POST /workflows/{id}/validate|default`、`GET /workflows/{id}/executions`、`GET /workflow-executions/{id}`
+- 日志：`GET /logs`
+- WebSocket：`/ws`（需登录），推送 `account.status`、`conversation.message`、`order.updated`、`workflow.execution`、`delivery.completed`
+
+写请求需要 `X-Requested-With: XMLHttpRequest` 或同源 `Origin`（CSRF 防护）。
+
+## 数据库
+
+全新 19 张表，详见 `docs/architecture.md` 与 `migrations/*.sql`：
+
+- 认证/配置：`users`、`sessions`、`settings`、`secrets`、`audit_logs`
+- 账号：`accounts`、`account_credentials`、`account_status`
+- 消息：`conversations`、`messages`、`user_avatars`
+- 订单：`orders`
+- 自动化：`autoreply_rules`、`autosell_rules`、`stock_items`、`delivery_logs`
+- 工作流：`workflows`、`workflow_executions`、`workflow_steps`
+
+迁移 SQL 位于根目录 `migrations/`，通过 `include_str!` 编译进 `gcbot-storage`，启动时自动执行。
+
+## 测试与检查
+
+```bash
+./scripts/check.sh
+# 等价于：前端 pnpm check（biome check）+ pnpm typecheck + pnpm build + cargo test --workspace
+
+# 前端单独执行
+cd frontend
+pnpm install --frozen-lockfile
+pnpm check          # biome check（lint + format + import 排序）
+pnpm check:fix      # biome check --write 自动修复
+pnpm format         # biome format --write
+pnpm lint           # biome lint
+```
+
+## 工作流
+
+- 编辑器基于 React Flow，节点类型：触发、条件判断、延迟、通知、发货、标记发货、等待回复。
+- 后端执行引擎为显式状态机：执行记录写入 `workflow_executions`，每步写入 `workflow_steps`；`autoreply` 节点进入 `waiting` 后可按关键词恢复；`condition` 节点真实求值表达式并走 `output_1`（成立）/ `output_2`（不成立）。
+- 支持的受限表达式：`order.price`、`order.quantity`、`order.goodsName`、`order.goodsId`、`order.buyerNick`、`order.status`，支持比较运算与 `.includes("...")`。
+
+## License
+
+GPL-3.0 © 2025 haiyewei

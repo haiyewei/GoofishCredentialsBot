@@ -1,0 +1,11 @@
+[package]
+name = "gcbot-ai"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+gcbot-core = { path = "../gcbot-core" }
+serde.workspace = true
+serde_json.workspace = true
+reqwest.workspace = true
+tracing.workspace = true

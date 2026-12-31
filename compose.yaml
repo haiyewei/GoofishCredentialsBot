@@ -1,0 +1,31 @@
+# First run:
+#   1. docker compose up -d --build
+#   2. open http://localhost:3000 and finish the initial setup
+# The encryption key is generated randomly on first start and stored in the data volume.
+# Optional: set APP_SECRET_KEY to supply your own key, or REQUIRE_APP_SECRET_KEY=true to enforce it.
+services:
+  gcbot:
+    image: ${GCBOT_IMAGE:-docker.io/haiyewei/gcbot:latest}
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      HOST: 0.0.0.0
+      PORT: 3000
+      DATA_DIR: /app/data
+      DB_PATH: /app/data/app.db
+      LOG_DIR: /app/logs
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      APP_SECRET_KEY: ${APP_SECRET_KEY:-}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      TRUST_PROXY: ${TRUST_PROXY:-false}
+    volumes:
+      - gcbot-data:/app/data
+      - gcbot-logs:/app/logs
+    ports:
+      - "3000:3000"
+
+volumes:
+  gcbot-data:
+  gcbot-logs:

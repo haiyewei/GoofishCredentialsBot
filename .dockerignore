@@ -1,0 +1,14 @@
+.git
+.github
+target
+data
+logs
+.docker-data
+.docker-logs
+legacy
+docs
+.env
+.env.*
+*.log
+frontend/node_modules
+frontend/dist

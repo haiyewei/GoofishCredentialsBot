@@ -1,0 +1,26 @@
+[package]
+name = "gcbot-app"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+gcbot-core = { path = "../gcbot-core" }
+gcbot-storage = { path = "../gcbot-storage" }
+gcbot-goofish = { path = "../gcbot-goofish" }
+gcbot-automation = { path = "../gcbot-automation" }
+gcbot-api = { path = "../gcbot-api" }
+gcbot-observability = { path = "../gcbot-observability" }
+tokio.workspace = true
+axum.workspace = true
+tracing.workspace = true
+dotenvy.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+rand.workspace = true
+base64.workspace = true
+libc = "0.2"
+
+[[bin]]
+name = "gcbot"
+path = "src/main.rs"
