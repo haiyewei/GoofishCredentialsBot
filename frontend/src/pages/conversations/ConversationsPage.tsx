@@ -107,7 +107,7 @@ export default function ConversationsPage() {
 
   const messagesQuery = useQuery({
     queryKey: ['messages', selectedId],
-    queryFn: () => conversationsApi.messages(selectedId as number, 100),
+    queryFn: () => conversationsApi.messages(selectedId as number, 200),
     enabled: selectedId !== null,
     refetchInterval: 5000,
   });
@@ -139,7 +139,13 @@ export default function ConversationsPage() {
     };
   }, [selectedId, queryClient]);
 
-  const messages = messagesQuery.data?.messages || [];
+  const messages = useMemo(() => {
+    const list = messagesQuery.data?.messages || [];
+    return [...list].sort((a, b) => {
+      const diff = messageTime(a) - messageTime(b);
+      return diff !== 0 ? diff : a.id - b.id;
+    });
+  }, [messagesQuery.data]);
   const messageCount = messages.length;
 
   useEffect(() => {
@@ -176,11 +182,9 @@ export default function ConversationsPage() {
 
   const syncHistoryMutation = useMutation({
     mutationFn: (id: number) => conversationsApi.syncHistory(id),
-    onSuccess: (res) => {
+    onSuccess: (res, id) => {
       if (res.conversation) replaceConversation(res.conversation);
-      if (selectedId !== null) {
-        queryClient.invalidateQueries({ queryKey: ['messages', selectedId] });
-      }
+      queryClient.invalidateQueries({ queryKey: ['messages', id] });
       queryClient.invalidateQueries({ queryKey: ['conversations'] });
       toast(res.synced > 0 ? `已同步 ${res.synced} 条历史消息` : '历史消息已是最新');
     },

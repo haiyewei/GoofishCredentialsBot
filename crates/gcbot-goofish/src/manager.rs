@@ -135,9 +135,11 @@ fn parse_history_message(item: &Value, my_id: &str, now: i64) -> Option<HistoryM
     .find_map(value_to_string);
 
     let platform_time_at = [
+        message.get("createAt"),
         message.get("createTime"),
         message.get("gmtCreate"),
         message.get("sendTime"),
+        extension.get("createAt"),
         extension.get("createTime"),
         extension.get("reminderTime"),
     ]
@@ -478,8 +480,14 @@ impl ClientManager {
                     Ok(v) => v,
                     Err(_) => continue,
                 };
+                let lwp = value.get("lwp").and_then(|v| v.as_str()).unwrap_or("");
+                // 服务端 /s/vulcan 表示 IM 会话已就绪，此时重新发送当前请求
+                if lwp == "/s/vulcan" {
+                    let _ = write
+                        .send(WsMessage::Text(request.to_string().into()))
+                        .await;
+                }
                 if let Some(headers) = value.get("headers") {
-                    let lwp = value.get("lwp").and_then(|v| v.as_str()).unwrap_or("");
                     if lwp.starts_with("/s/") || lwp == "/p" {
                         let _ = write
                             .send(WsMessage::Text(ack_msg(Some(headers)).to_string().into()))
@@ -522,7 +530,10 @@ impl ClientManager {
                 Duration::from_secs(15),
             )
             .await?;
-            let body = response.get("body").cloned().unwrap_or(Value::Null);
+            let body = match response.get("body").cloned().unwrap_or(Value::Null) {
+                Value::String(text) => serde_json::from_str::<Value>(&text).unwrap_or(Value::Null),
+                value => value,
+            };
             let now = gcbot_core::ids::now_ms();
             if let Some(items) = body.get("userMessageModels").and_then(|v| v.as_array()) {
                 for item in items {
@@ -579,5 +590,52 @@ impl ClientManager {
             return Err("创建会话失败：会话编号为空".to_string());
         }
         Ok(chat_id)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_history_message_time_and_image() {
+        let item = serde_json::json!({
+            "message": {
+                "messageId": "m3",
+                "cid": "47000000001@goofish",
+                "createAt": 1789990000900i64,
+                "extension": {
+                    "reminderTitle": "测试买家",
+                    "senderUserId": "2200000999",
+                    "reminderContent": "[图片]"
+                },
+                "content": {
+                    "contentType": 101,
+                    "custom": {
+                        "type": 2,
+                        "data": "eyJjb250ZW50VHlwZSI6IDIsICJpbWFnZSI6IHsicGljcyI6IFt7InR5cGUiOiAwLCAidXJsIjogImh0dHBzOi8vaW1nLmFsaWNkbi5jb20vZmFrZS5wbmciLCAid2lkdGgiOiAxMDAsICJoZWlnaHQiOiA4MH1dfX0="
+                    }
+                }
+            }
+        });
+        let parsed = parse_history_message(&item, "self", 1).unwrap();
+        assert_eq!(parsed.direction, "in");
+        assert_eq!(parsed.msg_id.as_deref(), Some("m3"));
+        assert_eq!(parsed.platform_time_at, 1789990000900);
+        assert_eq!(parsed.message_type, "image");
+        assert_eq!(
+            parsed.media_url.as_deref(),
+            Some("https://img.alicdn.com/fake.png")
+        );
+    }
+
+    #[test]
+    fn history_request_ack_preserves_headers() {
+        let headers =
+            serde_json::json!({"mid": "m1", "sid": "s1", "app-key": "k", "ua": "u", "dt": "j"});
+        let ack = ack_msg(Some(&headers));
+        assert_eq!(ack["headers"]["app-key"], "k");
+        assert_eq!(ack["headers"]["ua"], "u");
+        assert_eq!(ack["headers"]["dt"], "j");
     }
 }
