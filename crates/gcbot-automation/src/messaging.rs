@@ -68,6 +68,18 @@ impl AppServices {
         content: &str,
         source: &str,
     ) -> AppResult<Message> {
+        self.store_outgoing_with_media(account_id, chat_id, content, source, "text", None)
+    }
+
+    fn store_outgoing_with_media(
+        &self,
+        account_id: &str,
+        chat_id: &str,
+        content: &str,
+        source: &str,
+        message_type: &str,
+        media_url: Option<&str>,
+    ) -> AppResult<Message> {
         let now = now_ms();
         let conv = self
             .db
@@ -87,6 +99,8 @@ impl AppServices {
                 platform_time_at: Some(now),
                 raw_json: None,
                 created_at: now,
+                message_type,
+                media_url,
             })?
             .ok_or_else(|| AppError::Internal("store outbound message failed".into()))?;
         self.db
@@ -96,6 +110,209 @@ impl AppServices {
             json!({ "conversationId": conv.id, "message": inserted }),
         );
         Ok(inserted)
+    }
+
+    pub async fn send_image_message(
+        &self,
+        conversation_id: i64,
+        bytes: Vec<u8>,
+        filename: &str,
+        mime: &str,
+    ) -> AppResult<Message> {
+        if bytes.is_empty() {
+            return Err(AppError::BadRequest("图片内容不能为空".into()));
+        }
+        let conv = self.get_conversation(conversation_id)?;
+        let buyer_id = conv
+            .buyer_id
+            .clone()
+            .ok_or_else(|| AppError::BadRequest("会话缺少买家 ID，无法发送图片".into()))?;
+        if !self.manager.is_connected(&conv.account_id) {
+            return Err(AppError::BadRequest("账号未连接，无法发送图片".into()));
+        }
+        let (url, width, height) = gcbot_goofish::mtops::upload_media(
+            &self.http,
+            self.backend.as_ref(),
+            &conv.account_id,
+            bytes,
+            filename,
+            mime,
+        )
+        .await
+        .map_err(AppError::BadRequest)?;
+        let sent = self.manager.send_image_message(
+            &conv.account_id,
+            &conv.chat_id,
+            &buyer_id,
+            &url,
+            width,
+            height,
+        );
+        if !sent {
+            return Err(AppError::BadRequest("账号未连接，无法发送图片".into()));
+        }
+        self.store_outgoing_with_media(
+            &conv.account_id,
+            &conv.chat_id,
+            "[图片]",
+            "api",
+            "image",
+            Some(&url),
+        )
+    }
+
+    pub async fn start_conversation(
+        &self,
+        account_id: &str,
+        buyer_id: &str,
+        item_id: Option<&str>,
+        text: Option<&str>,
+    ) -> AppResult<(Conversation, Option<Message>)> {
+        let account_id = account_id.trim();
+        let buyer_id = buyer_id.trim().trim_end_matches("@goofish");
+        if account_id.is_empty() {
+            return Err(AppError::BadRequest("请选择账号".into()));
+        }
+        if buyer_id.is_empty() {
+            return Err(AppError::BadRequest("买家 ID 不能为空".into()));
+        }
+        let account = self
+            .db
+            .get_account(account_id)?
+            .ok_or_else(|| AppError::NotFound("账号不存在".into()))?;
+        if !self.db.has_cookies(account_id)? {
+            return Err(AppError::BadRequest("账号未配置 Cookie".into()));
+        }
+        if account.platform_user_id.as_deref() == Some(buyer_id) {
+            return Err(AppError::BadRequest("不能给自己发送私信".into()));
+        }
+        if !self.manager.is_connected(account_id) {
+            return Err(AppError::BadRequest("账号未连接，无法发起私信".into()));
+        }
+        let chat_id = self
+            .manager
+            .create_chat(account_id, buyer_id, item_id)
+            .await
+            .map_err(AppError::BadRequest)?;
+        let now = now_ms();
+        let conv = self.db.find_or_create_conversation(
+            account_id,
+            &chat_id,
+            Some(buyer_id),
+            None,
+            None,
+            now,
+        )?;
+        let mut sent_message = None;
+        if let Some(text) = text.map(str::trim).filter(|s| !s.is_empty()) {
+            let sent = self
+                .manager
+                .send_message(account_id, &chat_id, buyer_id, text);
+            if !sent {
+                return Err(AppError::BadRequest("账号未连接，无法发送消息".into()));
+            }
+            sent_message = Some(self.store_outgoing(account_id, &chat_id, text, "api")?);
+        }
+        self.emit(
+            "conversation.message",
+            json!({ "conversationId": conv.id, "updated": true }),
+        );
+        let conversation = self.get_conversation(conv.id)?;
+        Ok((conversation, sent_message))
+    }
+
+    pub async fn sync_conversation_history(
+        &self,
+        conversation_id: i64,
+    ) -> AppResult<(Conversation, usize)> {
+        let mut conv = self.get_conversation(conversation_id)?;
+        let history = self
+            .manager
+            .fetch_history(&conv.account_id, &conv.chat_id, 20, 10)
+            .await
+            .map_err(AppError::BadRequest)?;
+        let mut messages = history;
+        messages.sort_by_key(|m| m.platform_time_at);
+        let now = now_ms();
+        if conv
+            .buyer_id
+            .as_deref()
+            .map(str::trim)
+            .unwrap_or("")
+            .is_empty()
+        {
+            if let Some(buyer) = messages.iter().find(|m| {
+                m.direction == "in" && !m.sender_id.is_empty() && m.sender_id != "unknown"
+            }) {
+                conv = self.db.find_or_create_conversation(
+                    &conv.account_id,
+                    &conv.chat_id,
+                    Some(&buyer.sender_id),
+                    Some(&buyer.sender_name),
+                    None,
+                    now,
+                )?;
+            }
+        }
+        let mut synced = 0usize;
+        let mut latest: Option<(i64, String)> = None;
+        for hm in &messages {
+            if latest
+                .as_ref()
+                .map(|(ts, _)| hm.platform_time_at >= *ts)
+                .unwrap_or(true)
+            {
+                latest = Some((hm.platform_time_at, hm.content.clone()));
+            }
+            if hm.msg_id.is_none()
+                && self.db.message_exists(
+                    conv.id,
+                    &hm.direction,
+                    &hm.content,
+                    hm.media_url.as_deref(),
+                    Some(hm.platform_time_at),
+                )?
+            {
+                continue;
+            }
+            let inserted = self.db.insert_message(&NewMessage {
+                conversation_id: conv.id,
+                account_id: &conv.account_id,
+                chat_id: &conv.chat_id,
+                sender_id: if hm.sender_id == "unknown" {
+                    None
+                } else {
+                    Some(&hm.sender_id)
+                },
+                sender_name: Some(&hm.sender_name),
+                direction: &hm.direction,
+                content: &hm.content,
+                msg_id: hm.msg_id.as_deref(),
+                source: "sync",
+                platform_time_at: Some(hm.platform_time_at),
+                raw_json: None,
+                created_at: now,
+                message_type: &hm.message_type,
+                media_url: hm.media_url.as_deref(),
+            })?;
+            if inserted.is_some() {
+                synced += 1;
+            }
+        }
+        if let Some((ts, content)) = latest {
+            if ts >= conv.last_message_at {
+                self.db
+                    .update_conversation_preview(conv.id, &content, ts, 0, now)?;
+            }
+        }
+        if synced > 0 {
+            self.emit(
+                "conversation.message",
+                json!({ "conversationId": conv.id, "updated": true }),
+            );
+        }
+        let updated = self.get_conversation(conv.id)?;
+        Ok((updated, synced))
     }
 
     pub async fn handle_incoming(self: &Arc<Self>, incoming: IncomingMessage) -> AppResult<()> {
@@ -123,6 +340,8 @@ impl AppServices {
             platform_time_at: msg.platform_time_at,
             raw_json: None,
             created_at: now,
+            message_type: "text",
+            media_url: None,
         })?;
 
         if let Some(message) = inserted {

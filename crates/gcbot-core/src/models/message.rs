@@ -15,4 +15,6 @@ pub struct Message {
     pub source: String,
     pub platform_time_at: Option<i64>,
     pub created_at: i64,
+    pub message_type: String,
+    pub media_url: Option<String>,
 }

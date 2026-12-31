@@ -94,10 +94,16 @@ export const conversationsApi = {
     });
     return get<{ conversations: Conversation[]; total: number }>(`/conversations?${q.toString()}`);
   },
+  create: (data: { accountId: string; buyerId: string; itemId?: string; text?: string }) =>
+    post<{ conversation: Conversation; message?: Message | null }>('/conversations', data),
   messages: (id: number, limit = 100) =>
     get<{ messages: Message[] }>(`/conversations/${id}/messages?limit=${limit}`),
   send: (id: number, text: string) =>
     post<{ message: Message }>(`/conversations/${id}/messages`, { text }),
+  sendImage: (id: number, dataUrl: string, filename: string) =>
+    post<{ message: Message }>(`/conversations/${id}/images`, { dataUrl, filename }),
+  syncHistory: (id: number) =>
+    post<{ conversation: Conversation; synced: number }>(`/conversations/${id}/history`),
   syncProfile: (id: number) => post<{ conversation: Conversation }>(`/conversations/${id}/profile`),
   markRead: (id: number) => post<{ success: boolean }>(`/conversations/${id}/read`),
 };

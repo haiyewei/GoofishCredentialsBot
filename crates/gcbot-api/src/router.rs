@@ -59,7 +59,10 @@ pub fn build_router(state: AppState) -> Router {
         )
         .route("/orders/{order_id}/ship", post(handlers::orders::ship))
         // conversations
-        .route("/conversations", get(handlers::conversations::list))
+        .route(
+            "/conversations",
+            get(handlers::conversations::list).post(handlers::conversations::create),
+        )
         .route(
             "/conversations/{id}/messages",
             get(handlers::conversations::messages).post(handlers::conversations::send),
@@ -71,6 +74,15 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/conversations/{id}/profile",
             post(handlers::conversations::sync_profile),
+        )
+        .route(
+            "/conversations/{id}/history",
+            post(handlers::conversations::sync_history),
+        )
+        .route(
+            "/conversations/{id}/images",
+            post(handlers::conversations::send_image)
+                .layer(axum::extract::DefaultBodyLimit::max(14 * 1024 * 1024)),
         )
         // autoreply rules
         .route(

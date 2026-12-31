@@ -360,6 +360,24 @@ impl Db {
         messaging::list_messages(self, conversation_id, limit, before_id)
     }
 
+    pub fn message_exists(
+        &self,
+        conversation_id: i64,
+        direction: &str,
+        content: &str,
+        media_url: Option<&str>,
+        platform_time_at: Option<i64>,
+    ) -> AppResult<bool> {
+        messaging::message_exists(
+            self,
+            conversation_id,
+            direction,
+            content,
+            media_url,
+            platform_time_at,
+        )
+    }
+
     pub fn get_user_avatar(&self, user_id: &str) -> AppResult<Option<UserAvatar>> {
         messaging::get_user_avatar(self, user_id)
     }

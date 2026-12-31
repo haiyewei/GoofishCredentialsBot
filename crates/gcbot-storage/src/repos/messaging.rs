@@ -36,10 +36,12 @@ fn row_to_message(r: &Row<'_>) -> rusqlite::Result<Message> {
         source: r.get(9)?,
         platform_time_at: r.get(10)?,
         created_at: r.get(11)?,
+        message_type: r.get(12)?,
+        media_url: r.get(13)?,
     })
 }
 
-const MSG_COLS: &str = "id, conversation_id, account_id, chat_id, sender_id, sender_name, direction, content, msg_id, source, platform_time_at, created_at";
+const MSG_COLS: &str = "id, conversation_id, account_id, chat_id, sender_id, sender_name, direction, content, msg_id, source, platform_time_at, created_at, message_type, media_url";
 
 pub fn list_conversations(
     db: &Db,
@@ -204,6 +206,8 @@ pub struct NewMessage<'a> {
     pub platform_time_at: Option<i64>,
     pub raw_json: Option<&'a str>,
     pub created_at: i64,
+    pub message_type: &'a str,
+    pub media_url: Option<&'a str>,
 }
 
 pub fn insert_message(db: &Db, msg: &NewMessage<'_>) -> AppResult<Option<Message>> {
@@ -222,8 +226,8 @@ pub fn insert_message(db: &Db, msg: &NewMessage<'_>) -> AppResult<Option<Message
         }
         conn.execute(
             "INSERT INTO messages(conversation_id, account_id, chat_id, sender_id, sender_name, direction,
-               content, msg_id, source, platform_time_at, raw_json, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+               content, msg_id, source, platform_time_at, raw_json, created_at, message_type, media_url)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
             params![
                 msg.conversation_id,
                 msg.account_id,
@@ -236,7 +240,9 @@ pub fn insert_message(db: &Db, msg: &NewMessage<'_>) -> AppResult<Option<Message
                 msg.source,
                 msg.platform_time_at,
                 msg.raw_json,
-                msg.created_at
+                msg.created_at,
+                msg.message_type,
+                msg.media_url
             ],
         )
         .map_err(db_err)?;
@@ -256,14 +262,14 @@ pub fn list_messages(
 ) -> AppResult<Vec<Message>> {
     db.with_conn(|conn| {
         let rows: Vec<Message> = if let Some(before) = before_id {
-            let sql = format!("SELECT {MSG_COLS} FROM messages WHERE conversation_id = ?1 AND id < ?2 ORDER BY id DESC LIMIT ?3");
+            let sql = format!("SELECT {MSG_COLS} FROM messages WHERE conversation_id = ?1 AND id < ?2 ORDER BY COALESCE(platform_time_at, created_at) DESC, id DESC LIMIT ?3");
             let mut stmt = conn.prepare(&sql).map_err(db_err)?;
             let mapped = stmt
                 .query_map(params![conversation_id, before, limit], row_to_message)
                 .map_err(db_err)?;
             mapped.collect::<rusqlite::Result<Vec<_>>>().map_err(db_err)?
         } else {
-            let sql = format!("SELECT {MSG_COLS} FROM messages WHERE conversation_id = ?1 ORDER BY id DESC LIMIT ?2");
+            let sql = format!("SELECT {MSG_COLS} FROM messages WHERE conversation_id = ?1 ORDER BY COALESCE(platform_time_at, created_at) DESC, id DESC LIMIT ?2");
             let mut stmt = conn.prepare(&sql).map_err(db_err)?;
             let mapped = stmt
                 .query_map(params![conversation_id, limit], row_to_message)
@@ -273,6 +279,35 @@ pub fn list_messages(
         let mut out = rows;
         out.reverse();
         Ok(out)
+    })
+}
+
+pub fn message_exists(
+    db: &Db,
+    conversation_id: i64,
+    direction: &str,
+    content: &str,
+    media_url: Option<&str>,
+    platform_time_at: Option<i64>,
+) -> AppResult<bool> {
+    db.with_conn(|conn| {
+        let count: i64 = match platform_time_at {
+            Some(ts) => conn
+                .query_row(
+                    "SELECT COUNT(*) FROM messages WHERE conversation_id = ?1 AND direction = ?2 AND content = ?3 AND COALESCE(media_url, '') = COALESCE(?4, '') AND COALESCE(platform_time_at, 0) = ?5",
+                    params![conversation_id, direction, content, media_url, ts],
+                    |r| r.get(0),
+                )
+                .map_err(db_err)?,
+            None => conn
+                .query_row(
+                    "SELECT COUNT(*) FROM messages WHERE conversation_id = ?1 AND direction = ?2 AND content = ?3 AND COALESCE(media_url, '') = COALESCE(?4, '')",
+                    params![conversation_id, direction, content, media_url],
+                    |r| r.get(0),
+                )
+                .map_err(db_err)?,
+        };
+        Ok(count > 0)
     })
 }
 

@@ -39,6 +39,11 @@ const MIGRATIONS: &[Migration] = &[
         name: "0006_workflows",
         sql: include_str!("../../../migrations/0006_workflows.sql"),
     },
+    Migration {
+        version: 7,
+        name: "0007_message_media",
+        sql: include_str!("../../../migrations/0007_message_media.sql"),
+    },
 ];
 
 pub fn run_migrations(db: &Db) -> AppResult<()> {

@@ -13,4 +13,4 @@ pub mod wire;
 
 pub use backend::GoofishBackend;
 pub use client::IncomingMessage;
-pub use manager::ClientManager;
+pub use manager::{ClientManager, HistoryMessage};

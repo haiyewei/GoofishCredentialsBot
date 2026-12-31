@@ -154,7 +154,7 @@ docker run -d -p 18427:18427 \
 - 系统：`GET /healthz`、`GET /system/dashboard`、`GET/PATCH /system/settings`、`POST /system/ai/test`
 - 账号：`GET/POST /api/v1/accounts`、`PATCH/DELETE /accounts/{id}`、`POST /accounts/{id}/connect|disconnect|restart`、`GET /accounts/{id}/goods`
 - 订单：`GET /orders`、`GET /orders/{id}`、`POST /orders/{id}/refresh|ship`
-- 会话：`GET /conversations`、`GET/POST /conversations/{id}/messages`、`POST /conversations/{id}/read`
+- 会话：`GET/POST /conversations`、`GET/POST /conversations/{id}/messages`、`POST /conversations/{id}/images`、`POST /conversations/{id}/history`、`POST /conversations/{id}/read`
 - 自动回复：`GET/POST /autoreply-rules`、`PATCH/DELETE /autoreply-rules/{id}`
 - 自动发货：`GET/POST /autosell-rules`、`GET/PATCH/DELETE /autosell-rules/{id}`、`/autosell-rules/{id}/stock`、`DELETE /stock/{id}`、`GET /delivery-logs`
 - 工作流：`GET/POST /workflows`、`GET/PATCH/DELETE /workflows/{id}`、`POST /workflows/{id}/validate|default`、`GET /workflows/{id}/executions`、`GET /workflow-executions/{id}`

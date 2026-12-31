@@ -1,6 +1,9 @@
+import AddCommentIcon from '@mui/icons-material/AddComment';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import ForumIcon from '@mui/icons-material/Forum';
+import HistoryIcon from '@mui/icons-material/History';
+import ImageIcon from '@mui/icons-material/Image';
 import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import SearchIcon from '@mui/icons-material/Search';
@@ -15,6 +18,10 @@ import {
   Card,
   Chip,
   CircularProgress,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
   Divider,
   Fab,
   FormControl,
@@ -57,6 +64,10 @@ function dayLabel(ms: number): string {
   return `${d.getMonth() + 1}月${d.getDate()}日`;
 }
 
+function messageTime(m: Message): number {
+  return m.platformTimeAt ?? m.createdAt;
+}
+
 function formatClock(ms: number): string {
   const d = new Date(ms);
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
@@ -72,8 +83,16 @@ export default function ConversationsPage() {
   const [search, setSearch] = useState('');
   const [accountFilter, setAccountFilter] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [newOpen, setNewOpen] = useState(false);
+  const [newChat, setNewChat] = useState({
+    accountId: '',
+    buyerId: '',
+    itemId: '',
+    text: '',
+  });
   const [showScroll, setShowScroll] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const imageInputRef = useRef<HTMLInputElement>(null);
   const syncedRef = useRef<Set<number>>(new Set());
 
   const conversationsQuery = useQuery({
@@ -155,6 +174,34 @@ export default function ConversationsPage() {
     onError: (e) => toast(e instanceof Error ? e.message : '同步买家资料失败', 'error'),
   });
 
+  const syncHistoryMutation = useMutation({
+    mutationFn: (id: number) => conversationsApi.syncHistory(id),
+    onSuccess: (res) => {
+      if (res.conversation) replaceConversation(res.conversation);
+      if (selectedId !== null) {
+        queryClient.invalidateQueries({ queryKey: ['messages', selectedId] });
+      }
+      queryClient.invalidateQueries({ queryKey: ['conversations'] });
+      toast(res.synced > 0 ? `已同步 ${res.synced} 条历史消息` : '历史消息已是最新');
+    },
+    onError: (e) => toast(e instanceof Error ? e.message : '同步历史消息失败', 'error'),
+  });
+
+  const sendImageMutation = useMutation({
+    mutationFn: (payload: { id: number; dataUrl: string; filename: string }) =>
+      conversationsApi.sendImage(payload.id, payload.dataUrl, payload.filename),
+    onSuccess: () => {
+      setError(null);
+      queryClient.invalidateQueries({ queryKey: ['messages', selectedId] });
+      queryClient.invalidateQueries({ queryKey: ['conversations'] });
+    },
+    onError: (e) => {
+      const msg = e instanceof Error ? e.message : '图片发送失败';
+      setError(msg);
+      toast(msg, 'error');
+    },
+  });
+
   const sendMutation = useMutation({
     mutationFn: (payload: { id: number; text: string }) =>
       conversationsApi.send(payload.id, payload.text),
@@ -166,6 +213,23 @@ export default function ConversationsPage() {
     },
     onError: (e) => {
       const msg = e instanceof Error ? e.message : '发送失败';
+      setError(msg);
+      toast(msg, 'error');
+    },
+  });
+
+  const createConversationMutation = useMutation({
+    mutationFn: (payload: { accountId: string; buyerId: string; itemId?: string; text?: string }) =>
+      conversationsApi.create(payload),
+    onSuccess: (res) => {
+      setNewOpen(false);
+      setNewChat({ accountId: '', buyerId: '', itemId: '', text: '' });
+      queryClient.invalidateQueries({ queryKey: ['conversations'] });
+      setSelectedId(res.conversation.id);
+      toast(res.message ? '会话已创建并发送消息' : '会话已创建');
+    },
+    onError: (e) => {
+      const msg = e instanceof Error ? e.message : '发起私信失败';
       setError(msg);
       toast(msg, 'error');
     },
@@ -219,6 +283,36 @@ export default function ConversationsPage() {
     }
   };
 
+  const pickImage = () => {
+    if (selectedId === null || sendImageMutation.isPending) return;
+    imageInputRef.current?.click();
+  };
+
+  const handleImagePick = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || selectedId === null) return;
+    if (!file.type.startsWith('image/')) {
+      toast('只能发送图片文件', 'error');
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      toast('图片不能超过 10MB', 'error');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = typeof reader.result === 'string' ? reader.result : '';
+      if (!dataUrl) {
+        toast('读取图片失败', 'error');
+        return;
+      }
+      sendImageMutation.mutate({ id: selectedId, dataUrl, filename: file.name });
+    };
+    reader.onerror = () => toast('读取图片失败', 'error');
+    reader.readAsDataURL(file);
+  };
+
   const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
     const el = e.currentTarget;
     const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
@@ -229,10 +323,10 @@ export default function ConversationsPage() {
   const grouped = useMemo(() => {
     const groups: { key: string; label: string; items: Message[] }[] = [];
     for (const m of messages) {
-      const key = dayKey(m.createdAt);
+      const key = dayKey(messageTime(m));
       const last = groups[groups.length - 1];
       if (!last || last.key !== key) {
-        groups.push({ key, label: dayLabel(m.createdAt), items: [m] });
+        groups.push({ key, label: dayLabel(messageTime(m)), items: [m] });
       } else {
         last.items.push(m);
       }
@@ -248,17 +342,32 @@ export default function ConversationsPage() {
       <PageHeader
         title="对话消息"
         actions={
-          <Button
-            variant="outlined"
-            size="small"
-            startIcon={<RefreshIcon />}
-            onClick={() => {
-              void conversationsQuery.refetch();
-              if (selectedId !== null) void messagesQuery.refetch();
-            }}
-          >
-            刷新
-          </Button>
+          <>
+            <Button
+              variant="contained"
+              size="small"
+              startIcon={<AddCommentIcon />}
+              onClick={() => {
+                const defaultAccount = accountFilter || accountsQuery.data?.[0]?.id || '';
+                setNewChat({ accountId: defaultAccount, buyerId: '', itemId: '', text: '' });
+                setNewOpen(true);
+              }}
+              disabled={!accountsQuery.data?.length}
+            >
+              发起私信
+            </Button>
+            <Button
+              variant="outlined"
+              size="small"
+              startIcon={<RefreshIcon />}
+              onClick={() => {
+                void conversationsQuery.refetch();
+                if (selectedId !== null) void messagesQuery.refetch();
+              }}
+            >
+              刷新
+            </Button>
+          </>
         }
       />
       {error && (
@@ -504,6 +613,23 @@ export default function ConversationsPage() {
                       </Typography>
                     </Stack>
                   </Box>
+                  <Tooltip title="同步历史消息">
+                    <span>
+                      <IconButton
+                        size="small"
+                        onClick={() =>
+                          selectedId !== null && syncHistoryMutation.mutate(selectedId)
+                        }
+                        disabled={selectedId === null || syncHistoryMutation.isPending}
+                      >
+                        {syncHistoryMutation.isPending ? (
+                          <CircularProgress size={16} />
+                        ) : (
+                          <HistoryIcon fontSize="small" />
+                        )}
+                      </IconButton>
+                    </span>
+                  </Tooltip>
                   <Tooltip title="同步买家资料">
                     <span>
                       <IconButton
@@ -578,7 +704,7 @@ export default function ConversationsPage() {
                             const sameGroup =
                               prev &&
                               prev.direction === m.direction &&
-                              m.createdAt - prev.createdAt < 5 * 60 * 1000;
+                              messageTime(m) - messageTime(prev) < 5 * 60 * 1000;
                             const showAvatar = !out && !sameGroup;
                             return (
                               <Box
@@ -627,12 +753,28 @@ export default function ConversationsPage() {
                                       wordBreak: 'break-word',
                                     }}
                                   >
-                                    <Typography
-                                      variant="body2"
-                                      sx={{ whiteSpace: 'pre-wrap', lineHeight: 1.65 }}
-                                    >
-                                      {m.content}
-                                    </Typography>
+                                    {m.messageType === 'image' && m.mediaUrl ? (
+                                      <Box
+                                        component="img"
+                                        src={m.mediaUrl}
+                                        alt="图片消息"
+                                        sx={{
+                                          display: 'block',
+                                          maxWidth: { xs: 180, sm: 230 },
+                                          maxHeight: 260,
+                                          borderRadius: 1.25,
+                                          objectFit: 'contain',
+                                          bgcolor: 'background.default',
+                                        }}
+                                      />
+                                    ) : (
+                                      <Typography
+                                        variant="body2"
+                                        sx={{ whiteSpace: 'pre-wrap', lineHeight: 1.65 }}
+                                      >
+                                        {m.content}
+                                      </Typography>
+                                    )}
                                   </Box>
                                   <Stack
                                     direction="row"
@@ -645,7 +787,7 @@ export default function ConversationsPage() {
                                       color="text.secondary"
                                       sx={{ fontSize: 11 }}
                                     >
-                                      {formatClock(m.createdAt)}
+                                      {formatClock(messageTime(m))}
                                     </Typography>
                                     {out && (
                                       <>
@@ -704,6 +846,28 @@ export default function ConversationsPage() {
                     bgcolor: 'background.paper',
                   }}
                 >
+                  <input
+                    ref={imageInputRef}
+                    type="file"
+                    accept="image/*"
+                    hidden
+                    onChange={handleImagePick}
+                  />
+                  <Tooltip title="发送图片">
+                    <span>
+                      <IconButton
+                        onClick={pickImage}
+                        disabled={sendImageMutation.isPending || selectedId === null}
+                        sx={{ mb: 0.25 }}
+                      >
+                        {sendImageMutation.isPending ? (
+                          <CircularProgress size={18} />
+                        ) : (
+                          <ImageIcon />
+                        )}
+                      </IconButton>
+                    </span>
+                  </Tooltip>
                   <TextField
                     size="small"
                     fullWidth
@@ -746,6 +910,82 @@ export default function ConversationsPage() {
           </Box>
         )}
       </Card>
+
+      <Dialog open={newOpen} onClose={() => setNewOpen(false)} maxWidth="sm" fullWidth>
+        <DialogTitle>发起私信</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ mt: 1 }}>
+            <FormControl size="small" fullWidth required>
+              <InputLabel>发送账号</InputLabel>
+              <Select
+                label="发送账号"
+                value={newChat.accountId}
+                onChange={(e) => setNewChat({ ...newChat, accountId: e.target.value })}
+              >
+                {accountsQuery.data?.map((a) => (
+                  <MenuItem key={a.id} value={a.id}>
+                    {a.name}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+            <TextField
+              size="small"
+              label="买家 ID"
+              required
+              placeholder="例如：221xxxxxxx31"
+              value={newChat.buyerId}
+              onChange={(e) => setNewChat({ ...newChat, buyerId: e.target.value })}
+              helperText="对方的闲鱼用户 ID，可去掉 @goofish 后缀"
+            />
+            <TextField
+              size="small"
+              label="商品 ID（可选）"
+              placeholder="关联商品时可填写"
+              value={newChat.itemId}
+              onChange={(e) => setNewChat({ ...newChat, itemId: e.target.value })}
+            />
+            <TextField
+              size="small"
+              label="首条消息（可选）"
+              multiline
+              minRows={3}
+              maxRows={5}
+              value={newChat.text}
+              onChange={(e) => setNewChat({ ...newChat, text: e.target.value })}
+              placeholder="创建会话后立即发送的消息"
+            />
+          </Stack>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2.5 }}>
+          <Button onClick={() => setNewOpen(false)} disabled={createConversationMutation.isPending}>
+            取消
+          </Button>
+          <Button
+            variant="contained"
+            onClick={() =>
+              createConversationMutation.mutate({
+                accountId: newChat.accountId,
+                buyerId: newChat.buyerId.trim(),
+                itemId: newChat.itemId.trim() || undefined,
+                text: newChat.text.trim() || undefined,
+              })
+            }
+            disabled={
+              !newChat.accountId || !newChat.buyerId.trim() || createConversationMutation.isPending
+            }
+            startIcon={
+              createConversationMutation.isPending ? (
+                <CircularProgress size={14} color="inherit" />
+              ) : (
+                <AddCommentIcon />
+              )
+            }
+          >
+            创建并发送
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Box>
   );
 }

@@ -276,3 +276,78 @@ pub async fn fetch_user_profile(
         .to_string();
     Ok((display_name, extract_avatar(&base)))
 }
+
+/// 上传聊天图片到闲鱼媒体服务，返回 (url, width, height)
+pub async fn upload_media(
+    http: &Client,
+    backend: &dyn GoofishBackend,
+    account_id: &str,
+    bytes: Vec<u8>,
+    filename: &str,
+    mime: &str,
+) -> Result<(String, u32, u32), String> {
+    let cookies = backend
+        .get_cookies(account_id)
+        .ok_or_else(|| "账号缺少 cookies".to_string())?;
+    let safe_name = if filename.trim().is_empty() {
+        "image.png".to_string()
+    } else {
+        filename
+            .chars()
+            .filter(|c| !matches!(c, '\r' | '\n' | '/' | '\\'))
+            .collect::<String>()
+    };
+    let safe_mime = if mime.starts_with("image/") {
+        mime.to_string()
+    } else {
+        "image/png".to_string()
+    };
+    let part = reqwest::multipart::Part::bytes(bytes)
+        .file_name(safe_name)
+        .mime_str(&safe_mime)
+        .map_err(|e| format!("构造上传文件失败: {e}"))?;
+    let form = reqwest::multipart::Form::new().part("file", part);
+    let res = http
+        .post("https://stream-upload.goofish.com/api/upload.api")
+        .query(&[
+            ("floderId", "0"),
+            ("appkey", "xy_chat"),
+            ("_input_charset", "utf-8"),
+        ])
+        .header("accept", "application/json, text/plain, */*")
+        .header("origin", "https://www.goofish.com")
+        .header("referer", "https://www.goofish.com/")
+        .header("user-agent", USER_AGENT)
+        .header("cookie", cookies)
+        .multipart(form)
+        .send()
+        .await
+        .map_err(|e| format!("上传图片请求失败: {e}"))?;
+    let value: Value = res
+        .json()
+        .await
+        .map_err(|e| format!("解析上传响应失败: {e}"))?;
+    let object = value.get("object").unwrap_or(&Value::Null);
+    let url = object
+        .get("url")
+        .or_else(|| value.pointer("/data/object/url"))
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| {
+            let msg = value
+                .get("message")
+                .or_else(|| value.get("ret"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("上传图片失败");
+            msg.to_string()
+        })?;
+    let (width, height) = object
+        .get("pix")
+        .or_else(|| value.pointer("/data/object/pix"))
+        .and_then(|v| v.as_str())
+        .and_then(|s| s.split_once('x'))
+        .and_then(|(w, h)| Some((w.parse::<u32>().ok()?, h.parse::<u32>().ok()?)))
+        .unwrap_or((0, 0));
+    Ok((url.to_string(), width, height))
+}

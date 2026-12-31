@@ -72,6 +72,9 @@ export interface Message {
   content: string;
   createdAt: number;
   source: string;
+  messageType: string;
+  mediaUrl?: string | null;
+  platformTimeAt?: number | null;
 }
 
 export interface AutoReplyRule {

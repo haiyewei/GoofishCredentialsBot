@@ -21,6 +21,7 @@ mime_guess.workspace = true
 chrono.workspace = true
 uuid.workspace = true
 url.workspace = true
+base64.workspace = true
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }
