@@ -56,13 +56,21 @@ pub fn ack_msg(headers: Option<&Value>) -> Value {
         .and_then(|v| v.as_str())
         .unwrap_or("")
         .to_string();
-    json!({
+    let mut ack = json!({
         "code": 200,
         "headers": {
             "mid": if mid.is_empty() { generate_mid() } else { mid },
             "sid": sid
         }
-    })
+    });
+    if let Some(headers) = headers {
+        for key in ["app-key", "ua", "dt"] {
+            if let Some(value) = headers.get(key) {
+                ack["headers"][key] = value.clone();
+            }
+        }
+    }
+    ack
 }
 
 pub fn send_message_msg(chat_id: &str, my_id: &str, to_user_id: &str, text: &str) -> Value {
@@ -159,6 +167,8 @@ pub fn create_chat_msg(my_id: &str, to_user_id: &str, item_id: Option<&str>, mid
     };
     let extension = json!({
         "itemId": item_id.map(str::trim).unwrap_or(""),
+        "orderId": "",
+        "source": "",
     });
     json!({
         "lwp": "/r/SingleChatConversation/create",
