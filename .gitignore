@@ -1,5 +1,5 @@
 # Legacy version (ignored)
-legacy/
+/legacy/
 
 # Rust
 target/
@@ -9,10 +9,10 @@ node_modules/
 dist/
 
 # Runtime data and logs
-data/
-logs/
-.docker-data/
-.docker-logs/
+/data/
+/logs/
+/.docker-data/
+/.docker-logs/
 
 # Environment / local secrets
 .env
