@@ -588,7 +588,7 @@ dependencies = [
 
 [[package]]
 name = "gcbot-ai"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "gcbot-core",
  "reqwest",
@@ -599,7 +599,7 @@ dependencies = [
 
 [[package]]
 name = "gcbot-api"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -624,7 +624,7 @@ dependencies = [
 
 [[package]]
 name = "gcbot-app"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -646,7 +646,7 @@ dependencies = [
 
 [[package]]
 name = "gcbot-automation"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "chrono",
  "gcbot-ai",
@@ -666,7 +666,7 @@ dependencies = [
 
 [[package]]
 name = "gcbot-core"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "aes-gcm",
  "argon2",
@@ -683,7 +683,7 @@ dependencies = [
 
 [[package]]
 name = "gcbot-goofish"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -705,7 +705,7 @@ dependencies = [
 
 [[package]]
 name = "gcbot-observability"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "chrono",
  "gcbot-core",
@@ -718,7 +718,7 @@ dependencies = [
 
 [[package]]
 name = "gcbot-storage"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "gcbot-core",
  "rusqlite",
